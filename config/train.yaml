@@ -1,7 +1,7 @@
 # Full fine-tune — intended for the AMD Instinct (ROCm) box.
 # Same code path as the smoke test; bigger model, real dataset, more steps.
 model_id: Qwen/Qwen2.5-Coder-7B-Instruct     # Apache-2.0; the real fine-tune target
-data_path: data/java_pairs.jsonl             # built by the data pipeline (CVEfixes + JavaVFC)
+data_path: data/train.jsonl                  # gold + mined (built by the data pipeline)
 output_dir: outputs/java-vulnfix-7b
 max_seq_length: 2048
 

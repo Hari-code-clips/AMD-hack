@@ -70,10 +70,18 @@ scripts/
 
 - [x] Research + stack locked ([RESEARCH.md](RESEARCH.md))
 - [x] Portable project scaffold + seed dataset + smoke-test pipeline
-- [ ] Real data pipeline (CVEfixes + JavaVFC → Java pairs)
+- [x] Real data pipeline — **1,528 Java pairs** mined from CVEfixes (56 CWEs) + 8 gold seeds → `train.jsonl` (1,416) / `holdout.jsonl` (120)
 - [ ] Eval scoring wired (CodeQL/Semgrep CWE-removal + Vul4J PoV tests)
 - [ ] Full 7B fine-tune on AMD Instinct
 - [ ] Demo UI (before/after)
+
+### Data pipeline
+
+```bash
+python -m vulnfix.data.make_sample          # 8 gold textbook pairs
+python -m vulnfix.data.build_java_dataset --target-pairs 1500   # mine CVEfixes (HTTP-streamed)
+python -m vulnfix.data.split_dataset        # -> data/train.jsonl + data/holdout.jsonl
+```
 
 ## Stack
 

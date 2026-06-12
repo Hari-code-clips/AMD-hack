@@ -10,12 +10,15 @@ pip install -r requirements-rocm.txt
 echo "== Device (expect: cuda (ROCm/AMD) — <Instinct GPU>) =="
 python -m vulnfix.device
 
-# Build the full Java dataset first (CVEfixes + JavaVFC) -> data/java_pairs.jsonl
-# python -m vulnfix.data.build_java_dataset   # (data pipeline — added in the data phase)
+echo "== Build the dataset (CVEfixes mined pairs + gold seeds) =="
+python -m vulnfix.data.make_sample                                   # 8 gold pairs
+python -m vulnfix.data.build_java_dataset --target-pairs 3000 \
+    --out data/java_pairs.jsonl                                      # mined Java pairs
+python -m vulnfix.data.split_dataset --holdout 150                   # -> data/train.jsonl + data/holdout.jsonl
 
 echo "== Full LoRA fine-tune of Qwen2.5-Coder-7B =="
 python -m vulnfix.train --config config/train.yaml
 
-echo "== Evaluate base vs fine-tuned =="
+echo "== Evaluate base vs fine-tuned on the holdout =="
 python -m vulnfix.evaluate --config config/train.yaml \
-    --eval-data data/eval_holdout.jsonl --out outputs/eval_report.json
+    --eval-data data/holdout.jsonl --out outputs/eval_report.json
