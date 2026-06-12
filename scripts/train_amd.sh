@@ -19,6 +19,7 @@ python -m vulnfix.data.split_dataset --holdout 150                   # -> data/t
 echo "== Full LoRA fine-tune of Qwen2.5-Coder-7B =="
 python -m vulnfix.train --config config/train.yaml
 
-echo "== Evaluate base vs fine-tuned on the holdout =="
+echo "== Evaluate base vs fine-tuned on the holdout (Semgrep CWE-removal) =="
+pip install -r requirements-eval.txt
 python -m vulnfix.evaluate --config config/train.yaml \
     --eval-data data/holdout.jsonl --out outputs/eval_report.json

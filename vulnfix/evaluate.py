@@ -1,80 +1,115 @@
-"""Before/after evaluation harness.
+"""Before/after evaluation: BASE model vs FINE-TUNED model, scored by Semgrep.
 
-Generates fixes from the BASE model and the FINE-TUNED model over a held-out
-eval set and writes a side-by-side report. The headline metric — "did the patch
-remove the CWE?" — is computed by static-analysis / executable-test hooks that
-are stubbed here (see TODO) and wired up in the eval phase. For now this gives
-the qualitative side-by-side plus a place to attach the quantitative scores.
+For each held-out vulnerable Java method we generate a fix from both the base
+model and the fine-tuned model, then use Semgrep (vulnfix.eval.semgrep_scan) to
+check whether each fix removes the vulnerability. The headline number is the
+CWE-removal rate — base vs fine-tuned — the quantified win for the demo.
 
-    python -m vulnfix.evaluate --config config/smoke.yaml \\
-        --eval-data vulnfix/data/sample_pairs.jsonl --out outputs/eval_report.json
+A case counts toward the rate only if Semgrep flags the original vulnerable code
+for its CWE (otherwise it's "not measurable" and excluded — we never score a
+silent miss as a success). For taint-based CWEs invisible to snippet-level
+static analysis, Vul4J's executable PoV tests are the complementary ground truth.
+
+    python -m vulnfix.evaluate --config config/train.yaml \\
+        --eval-data data/holdout.jsonl --out outputs/eval_report.json
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 
 import yaml
 
 from vulnfix.device import get_device, get_compute_dtype, describe_device
 from vulnfix.infer import load_model, generate_fix
 from vulnfix.data.build_dataset import load_pairs
+from vulnfix.eval.semgrep_scan import scan_snippets, cwe_id
+
+_CODE_BLOCK = re.compile(r"```(?:java)?\s*(.*?)```", re.S)
 
 
-def cwe_removed(code: str, cwe: str | None) -> bool | None:
-    """TODO: run CodeQL/Semgrep on `code` and return whether the CWE alert is
-    gone. Returns None until wired up. For Vul4J cases this is replaced by
-    running the Proof-of-Vulnerability tests against the patched project."""
-    return None
+def extract_code(text: str) -> str:
+    """Pull the ```java ...``` block from a model response so Semgrep scans code, not prose."""
+    m = _CODE_BLOCK.search(text or "")
+    return m.group(1).strip() if m else (text or "").strip()
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True)
     ap.add_argument("--eval-data", required=True)
+    ap.add_argument("--limit", type=int, default=None, help="cap number of eval cases")
     ap.add_argument("--out", default="outputs/eval_report.json")
     args = ap.parse_args()
 
     cfg = yaml.safe_load(open(args.config, encoding="utf-8"))
     device = get_device()
     dtype = get_compute_dtype(device)
-    print(f"[vulnfix] {describe_device()}")
+    print(f"[eval] {describe_device()}")
 
     pairs = load_pairs(args.eval_data)
+    if args.limit:
+        pairs = pairs[: args.limit]
+    print(f"[eval] {len(pairs)} cases | base={cfg['model_id']} adapter={cfg['output_dir']}")
+
     base_tok, base = load_model(cfg["model_id"], None, device, dtype)
     ft_tok, ft = load_model(cfg["model_id"], cfg["output_dir"], device, dtype)
 
-    report = []
-    base_score = ft_score = scored = 0
-    for p in pairs:
+    # 1) generate a fix from each model for every case.
+    results, snippets = [], []
+    for i, p in enumerate(pairs):
         base_fix = generate_fix(base_tok, base, device, p["vulnerable"], p.get("cwe"), p.get("description"))
         ft_fix = generate_fix(ft_tok, ft, device, p["vulnerable"], p.get("cwe"), p.get("description"))
-        b = cwe_removed(base_fix, p.get("cwe"))
-        f = cwe_removed(ft_fix, p.get("cwe"))
-        if b is not None and f is not None:
-            scored += 1
-            base_score += int(b)
-            ft_score += int(f)
-        report.append({
-            "cwe": p.get("cwe"),
-            "vulnerable": p["vulnerable"],
-            "reference_fix": p.get("fixed"),
-            "base_fix": base_fix,
-            "finetuned_fix": ft_fix,
-            "base_cwe_removed": b,
-            "finetuned_cwe_removed": f,
+        results.append({
+            "cwe": p.get("cwe"), "cve_id": p.get("cve_id"),
+            "vulnerable": p["vulnerable"], "base_fix": base_fix, "finetuned_fix": ft_fix,
         })
+        snippets += [
+            (f"vuln_{i}", p["vulnerable"]),
+            (f"base_{i}", extract_code(base_fix)),
+            (f"ft_{i}", extract_code(ft_fix)),
+        ]
+        print(f"[eval] generated {i + 1}/{len(pairs)}")
+
+    # 2) scan vulnerable + both fixes in a single Semgrep pass.
+    print("[eval] scanning with Semgrep...")
+    found = scan_snippets(snippets)
+
+    # 3) score: removal counts only where the vulnerable original was flagged.
+    measurable = base_removed = ft_removed = 0
+    for i, r in enumerate(results):
+        cwe = cwe_id(r["cwe"])
+        vuln_hits = found.get(f"vuln_{i}", set())
+        base_hits = found.get(f"base_{i}", set())
+        ft_hits = found.get(f"ft_{i}", set())
+        before = (cwe in vuln_hits) if cwe else bool(vuln_hits)
+        r["measurable"] = before
+        if before:
+            measurable += 1
+            r["base_removed"] = (cwe not in base_hits) if cwe else (not base_hits)
+            r["finetuned_removed"] = (cwe not in ft_hits) if cwe else (not ft_hits)
+            base_removed += int(r["base_removed"])
+            ft_removed += int(r["finetuned_removed"])
+        else:
+            r["base_removed"] = r["finetuned_removed"] = None
 
     summary = {
-        "cases": len(report),
-        "scored": scored,
-        "base_cwe_removed_rate": (base_score / scored) if scored else None,
-        "finetuned_cwe_removed_rate": (ft_score / scored) if scored else None,
+        "cases": len(results),
+        "measurable": measurable,
+        "base_cwe_removed": base_removed,
+        "finetuned_cwe_removed": ft_removed,
+        "base_rate": (base_removed / measurable) if measurable else None,
+        "finetuned_rate": (ft_removed / measurable) if measurable else None,
     }
-    with open(args.out, "w", encoding="utf-8") as fh:
-        json.dump({"summary": summary, "results": report}, fh, indent=2)
-    print(f"[vulnfix] wrote {args.out}")
-    print(f"[vulnfix] summary: {summary}")
+    with open(args.out, "w", encoding="utf-8") as f:
+        json.dump({"summary": summary, "results": results}, f, indent=2)
+    print(f"[eval] wrote {args.out}")
+    print(f"[eval] summary: {summary}")
+    if measurable:
+        print(f"[eval] CWE-removed — base {base_removed}/{measurable} "
+              f"({summary['base_rate']:.0%})  vs  fine-tuned {ft_removed}/{measurable} "
+              f"({summary['finetuned_rate']:.0%})")
 
 
 if __name__ == "__main__":

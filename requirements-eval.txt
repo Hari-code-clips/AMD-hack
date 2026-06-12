@@ -1,0 +1,4 @@
+# Evaluation-only dependency: Semgrep for CWE-removal scoring.
+# Heavy and not needed for training — install only when running vulnfix.evaluate
+# / vulnfix.eval.semgrep_scan.
+semgrep>=1.100
