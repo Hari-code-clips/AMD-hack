@@ -51,6 +51,10 @@ def load_model(model_id: str, adapter: str | None, device, dtype):
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=dtype)
+    # We decode greedily; clear sampling-only params so they don't emit warnings.
+    for k in ("temperature", "top_p", "top_k"):
+        if hasattr(model.generation_config, k):
+            setattr(model.generation_config, k, None)
     if adapter:
         from peft import PeftModel
         model = PeftModel.from_pretrained(model, adapter)
@@ -62,17 +66,18 @@ def load_model(model_id: str, adapter: str | None, device, dtype):
 def generate_fix(tokenizer, model, device, vulnerable, cwe=None, description=None,
                  max_new_tokens=512):
     messages = build_messages(vulnerable, cwe, description)
-    input_ids = tokenizer.apply_chat_template(
-        messages, add_generation_prompt=True, return_tensors="pt"
+    enc = tokenizer.apply_chat_template(
+        messages, add_generation_prompt=True, return_tensors="pt", return_dict=True
     ).to(device)
     with torch.no_grad():
         out = model.generate(
-            input_ids,
+            **enc,
             max_new_tokens=max_new_tokens,
-            do_sample=False,  # deterministic -> demonstrates consistency
+            do_sample=False,          # deterministic -> demonstrates consistency
+            repetition_penalty=1.15,  # curb small-model repetition loops
             pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id,
         )
-    gen = out[0][input_ids.shape[1]:]
+    gen = out[0][enc["input_ids"].shape[1]:]
     return tokenizer.decode(gen, skip_special_tokens=True).strip()
 
 
