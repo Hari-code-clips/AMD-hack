@@ -71,8 +71,9 @@ scripts/
 - [x] Research + stack locked ([RESEARCH.md](RESEARCH.md))
 - [x] Portable project scaffold + seed dataset + smoke-test pipeline
 - [x] Real data pipeline — **1,528 Java pairs** mined from CVEfixes (56 CWEs) + 8 gold seeds → `train.jsonl` (1,416) / `holdout.jsonl` (120)
+- [x] Local validation — full pipeline trains end-to-end on MPS (smoke + real-data sanity run); adapter saves. Full fine-tune is a GPU job by design.
+- [ ] **Full 7B fine-tune on AMD Instinct** ← next (`bash scripts/train_amd.sh`)
 - [ ] Eval scoring wired (CodeQL/Semgrep CWE-removal + Vul4J PoV tests)
-- [ ] Full 7B fine-tune on AMD Instinct
 - [ ] Demo UI (before/after)
 
 ### Data pipeline

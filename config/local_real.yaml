@@ -1,0 +1,21 @@
+# Quick local SANITY CHECK on the REAL dataset (0.5B on Mac/MPS).
+# NOTE: MPS is too slow for a real fine-tune (step time balloons on real-scale
+# methods) — this config is deliberately tiny just to confirm the mined data
+# trains and an adapter saves. The real fine-tune is the 7B GPU run (train.yaml).
+model_id: Qwen/Qwen2.5-Coder-0.5B-Instruct
+data_path: data/train.jsonl
+output_dir: outputs/local-real-adapter
+max_seq_length: 640      # truncate long methods to keep MPS memory/step-time sane
+
+lora:
+  r: 8
+  alpha: 16
+  dropout: 0.05
+
+train:
+  epochs: 1
+  lr: 2.0e-4
+  batch_size: 1
+  grad_accum: 1
+  max_steps: 15          # tiny — sanity only; real training happens on GPU
+  logging_steps: 5
