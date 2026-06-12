@@ -1,0 +1,82 @@
+# Vulnerability-Aware Java Model
+
+> TCS × AMD AI Hackathon · Track 3 (Fine-tuning) · **FINETUNING_001**
+
+Fine-tune an **open-source** code LLM (**Qwen2.5-Coder**, Apache-2.0) to fix Java
+security vulnerabilities **more accurately, consistently, and policy-compliantly
+than a prompt-only baseline** — and prove it with a quantifiable before/after
+comparison. The heavy fine-tune runs on **AMD Instinct GPUs via ROCm**.
+
+See [RESEARCH.md](RESEARCH.md) for the full, fact-checked design rationale.
+
+## The idea in one line
+
+Teach a code model to stop suggesting insecure-but-common Java patterns (string-
+concatenated SQL, trust-all TLS, MD5 password hashing) and instead reliably
+produce the secure fix (`PreparedStatement`, default trust store, PBKDF2) — then
+measure the improvement.
+
+## Develop local → train on AMD
+
+The **same code** runs on your Mac and on the AMD box. The only difference is
+which PyTorch build is installed; `vulnfix/device.py` auto-selects the device
+(ROCm reuses the CUDA API, so AMD GPUs appear as `"cuda"`).
+
+| Stage | Where | Model |
+|---|---|---|
+| Pipeline dev + smoke test | Mac (MPS/CPU) | `Qwen2.5-Coder-0.5B/1.5B-Instruct` |
+| Full fine-tune | AMD Instinct (ROCm) | `Qwen2.5-Coder-7B-Instruct` |
+
+## Quick start (local)
+
+```bash
+# 1. Set up the environment (Python 3.11)
+bash scripts/setup_local.sh
+source .venv/bin/activate
+
+# 2. Tiny end-to-end smoke test: data -> LoRA train -> before/after demo
+bash scripts/smoke_test.sh
+```
+
+## On AMD (later)
+
+```bash
+git pull
+# torch (ROCm) comes from the rocm/pytorch Docker image or the ROCm wheel index
+bash scripts/train_amd.sh
+```
+
+## Layout
+
+```
+vulnfix/
+  device.py            # device-agnostic helper (mps / cpu / cuda==ROCm)
+  prompts.py           # vulnerable -> fix chat format
+  train.py             # LoRA fine-tune (transformers Trainer + peft)
+  infer.py             # generate a fix; --demo = base vs fine-tuned
+  evaluate.py          # before/after harness (+ CWE-removal hook)
+  data/
+    make_sample.py     # generates the seed dataset (8 real Java CWE fixes)
+    sample_pairs.jsonl # generated; smoke-test data + demo seeds
+    build_dataset.py   # tokenize pairs (prompt-masked) into a HF dataset
+config/
+  smoke.yaml           # tiny local run
+  train.yaml           # full AMD run
+scripts/
+  setup_local.sh  smoke_test.sh  train_amd.sh
+```
+
+## Status
+
+- [x] Research + stack locked ([RESEARCH.md](RESEARCH.md))
+- [x] Portable project scaffold + seed dataset + smoke-test pipeline
+- [ ] Real data pipeline (CVEfixes + JavaVFC → Java pairs)
+- [ ] Eval scoring wired (CodeQL/Semgrep CWE-removal + Vul4J PoV tests)
+- [ ] Full 7B fine-tune on AMD Instinct
+- [ ] Demo UI (before/after)
+
+## Stack
+
+Qwen2.5-Coder (Apache-2.0) · LoRA via PEFT + transformers · CVEfixes + JavaVFC
+(train) / Vul4J (held-out eval) · AMD ROCm 6.2. Versions pinned in
+`requirements.txt` to match AMD's documented ROCm set.

@@ -1,0 +1,20 @@
+# Tiny end-to-end smoke test — runs on a Mac (MPS/CPU) in a couple of minutes.
+# Purpose: prove the full pipeline (load -> LoRA -> train -> save -> infer) works
+# and is portable, NOT to produce a good model.
+model_id: Qwen/Qwen2.5-Coder-0.5B-Instruct   # smallest Apache-2.0 size, fast to download
+data_path: vulnfix/data/sample_pairs.jsonl
+output_dir: outputs/smoke-adapter
+max_seq_length: 1024
+
+lora:
+  r: 8
+  alpha: 16
+  dropout: 0.05
+
+train:
+  epochs: 3
+  lr: 2.0e-4
+  batch_size: 1
+  grad_accum: 1
+  max_steps: 30        # cap so the smoke test stays short
+  logging_steps: 1

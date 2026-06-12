@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.ipynb_checkpoints/
+
+# Models / training artifacts
+outputs/
+*.safetensors
+*.bin
+*.pt
+*.ckpt
+
+# Datasets (downloaded / generated large data)
+data/*
+!data/.gitkeep
+
+# HuggingFace / caches
+.cache/
+hf_cache/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

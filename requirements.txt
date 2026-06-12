@@ -1,0 +1,11 @@
+# Local development on Apple Silicon (MPS) / CPU.
+# HF library versions are PINNED to match AMD's ROCm tutorial set so the SAME
+# training code runs unchanged on the AMD Instinct box (see requirements-rocm.txt).
+# Only torch differs by platform: pip pulls the macOS/MPS wheel here; the ROCm
+# build is installed separately on AMD.
+torch>=2.4,<2.6
+transformers==4.47.0
+peft==0.13.2
+accelerate==1.1.1
+datasets>=3.0,<4.0
+pyyaml>=6.0
