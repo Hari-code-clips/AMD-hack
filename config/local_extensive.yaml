@@ -1,0 +1,28 @@
+# Real (bounded) local fine-tune of the 0.5B on the FULL mined dataset.
+#
+# This is the most "train on extensive data" a Mac/MPS can honestly do: it trains
+# the small model over the full CVEfixes-mined split long enough to show a real
+# decreasing loss and save a usable adapter — proof the extensive data trains
+# end-to-end. It is NOT the headline run: the 7B over the full data for 3 epochs
+# is the AMD GPU job (config/train.yaml + vulnfix_amd_train.ipynb). MPS step time
+# on real-scale methods is why max_steps is bounded here.
+model_id: Qwen/Qwen2.5-Coder-0.5B-Instruct
+data_path: data/train.jsonl          # the full extensive split (built by split_dataset)
+output_dir: outputs/local-extensive-adapter
+max_seq_length: 640                  # truncate long methods to keep MPS step-time sane
+seed: 42
+
+lora:
+  r: 8
+  alpha: 16
+  dropout: 0.05
+
+train:
+  epochs: 1
+  lr: 2.0e-4
+  batch_size: 1
+  grad_accum: 4                      # effective batch 4
+  max_steps: 400                     # bounded real run (~20 min on MPS); not the full epoch
+  logging_steps: 20
+  weight_decay: 0.0
+  max_grad_norm: 1.0

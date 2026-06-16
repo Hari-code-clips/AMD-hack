@@ -16,9 +16,31 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from collections import Counter, defaultdict
 
 import requests
+
+# A "trivial" diff changes only `throws` clauses and/or whitespace — i.e. the
+# fix teaches nothing about the CWE. Mining flags any before!=after method in a
+# CVE commit as a vuln->fix pair, so refactor noise (e.g. 262/300 of one CWE-502
+# mega-CVE were throws-only edits) sneaks in and dilutes the security signal.
+# \b anchors the keyword so identifiers like `throwsOnError` aren't eaten. This
+# is a lexer-free heuristic: a free-standing `throws` inside a string literal or
+# comment would still be stripped — acceptable, it only risks dropping a pair
+# whose sole diff lives in such text, not corrupting kept data.
+_THROWS_RE = re.compile(r"\bthrows\b[^{;]*")
+
+
+def normalize_for_triviality(code: str) -> str:
+    """Strip throws clauses and collapse whitespace so 'cosmetic-only' diffs compare equal."""
+    code = _THROWS_RE.sub("", code or "")
+    return re.sub(r"\s+", " ", code).strip()
+
+
+def is_trivial_diff(before: str, after: str) -> bool:
+    """True if before/after differ only in throws clauses and/or whitespace."""
+    return normalize_for_triviality(before) == normalize_for_triviality(after)
 
 # The HF `datasets`/pyarrow JSON reader overflows int32 block_size on the huge
 # multi-GB CVEfixes files, so we stream the raw JSONL over HTTP line-by-line and
@@ -138,11 +160,11 @@ def _method_pairs(file_change):
 
 
 def build(limit: int | None, max_chars: int, out_path: str, split: str,
-          target_pairs: int | None = None):
+          target_pairs: int | None = None, drop_trivial: bool = True):
     seen: set[int] = set()
     rows = []
     cwe_counter: Counter = Counter()
-    n_cve = n_java_files = 0
+    n_cve = n_java_files = n_trivial = 0
 
     for i, row in enumerate(_iter_rows(split)):
         if limit and i >= limit:
@@ -160,6 +182,9 @@ def build(limit: int | None, max_chars: int, out_path: str, split: str,
                 n_java_files += 1
                 for before, after, method in _method_pairs(fc):
                     if len(before) > max_chars or len(after) > max_chars:
+                        continue
+                    if drop_trivial and is_trivial_diff(before, after):
+                        n_trivial += 1
                         continue
                     key = hash((before, after))
                     if key in seen:
@@ -182,6 +207,8 @@ def build(limit: int | None, max_chars: int, out_path: str, split: str,
             f.write(json.dumps(r) + "\n")
 
     print(f"[build] scanned {n_cve} CVEs, {n_java_files} Java file-changes")
+    if drop_trivial:
+        print(f"[build] dropped {n_trivial} trivial (throws-only/whitespace) diffs")
     print(f"[build] wrote {len(rows)} method-level Java pairs -> {out_path}")
     print(f"[build] with-CWE: {sum(cwe_counter.values())} | distinct CWEs: {len(cwe_counter)}")
     print("[build] top CWEs:")
@@ -196,8 +223,11 @@ def main():
     ap.add_argument("--max-chars", type=int, default=4000, help="drop methods longer than this")
     ap.add_argument("--out", default="data/java_pairs.jsonl")
     ap.add_argument("--split", default="train")
+    ap.add_argument("--keep-trivial-diffs", action="store_true",
+                    help="keep throws-only/whitespace-only pairs (default: drop them)")
     args = ap.parse_args()
-    build(args.limit, args.max_chars, args.out, args.split, args.target_pairs)
+    build(args.limit, args.max_chars, args.out, args.split, args.target_pairs,
+          drop_trivial=not args.keep_trivial_diffs)
 
 
 if __name__ == "__main__":

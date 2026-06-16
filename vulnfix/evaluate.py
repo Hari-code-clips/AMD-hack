@@ -24,7 +24,8 @@ import yaml
 from vulnfix.device import get_device, get_compute_dtype, describe_device
 from vulnfix.infer import load_model, generate_fix
 from vulnfix.data.build_dataset import load_pairs
-from vulnfix.eval.semgrep_scan import scan_snippets, cwe_id
+from vulnfix.eval.semgrep_scan import scan_snippets
+from vulnfix.eval.score import score_results
 
 _CODE_BLOCK = re.compile(r"```(?:java)?\s*(.*?)```", re.S)
 
@@ -57,18 +58,20 @@ def main():
     ft_tok, ft = load_model(cfg["model_id"], cfg["output_dir"], device, dtype)
 
     # 1) generate a fix from each model for every case.
-    results, snippets = [], []
+    results, snippets, cases = [], [], []
     for i, p in enumerate(pairs):
         base_fix = generate_fix(base_tok, base, device, p["vulnerable"], p.get("cwe"), p.get("description"))
         ft_fix = generate_fix(ft_tok, ft, device, p["vulnerable"], p.get("cwe"), p.get("description"))
+        base_code, ft_code = extract_code(base_fix), extract_code(ft_fix)
         results.append({
             "cwe": p.get("cwe"), "cve_id": p.get("cve_id"),
             "vulnerable": p["vulnerable"], "base_fix": base_fix, "finetuned_fix": ft_fix,
         })
+        cases.append({"cwe": p.get("cwe"), "base_code": base_code, "ft_code": ft_code})
         snippets += [
             (f"vuln_{i}", p["vulnerable"]),
-            (f"base_{i}", extract_code(base_fix)),
-            (f"ft_{i}", extract_code(ft_fix)),
+            (f"base_{i}", base_code),
+            (f"ft_{i}", ft_code),
         ]
         print(f"[eval] generated {i + 1}/{len(pairs)}")
 
@@ -76,40 +79,37 @@ def main():
     print("[eval] scanning with Semgrep...")
     found = scan_snippets(snippets)
 
-    # 3) score: removal counts only where the vulnerable original was flagged.
-    measurable = base_removed = ft_removed = 0
-    for i, r in enumerate(results):
-        cwe = cwe_id(r["cwe"])
-        vuln_hits = found.get(f"vuln_{i}", set())
-        base_hits = found.get(f"base_{i}", set())
-        ft_hits = found.get(f"ft_{i}", set())
-        before = (cwe in vuln_hits) if cwe else bool(vuln_hits)
-        r["measurable"] = before
-        if before:
-            measurable += 1
-            r["base_removed"] = (cwe not in base_hits) if cwe else (not base_hits)
-            r["finetuned_removed"] = (cwe not in ft_hits) if cwe else (not ft_hits)
-            base_removed += int(r["base_removed"])
-            ft_removed += int(r["finetuned_removed"])
-        else:
-            r["base_removed"] = r["finetuned_removed"] = None
+    # 3) score: strict per-CWE headline + null-CWE fallback + validity gate.
+    summary, verdicts = score_results(cases, found)
+    for r, v in zip(results, verdicts):
+        r.update({k: v[k] for k in
+                  ("measurable", "base_removed", "ft_removed", "base_valid", "ft_valid")
+                  if k in v})
 
-    summary = {
-        "cases": len(results),
-        "measurable": measurable,
-        "base_cwe_removed": base_removed,
-        "finetuned_cwe_removed": ft_removed,
-        "base_rate": (base_removed / measurable) if measurable else None,
-        "finetuned_rate": (ft_removed / measurable) if measurable else None,
-    }
     with open(args.out, "w", encoding="utf-8") as f:
-        json.dump({"summary": summary, "results": results}, f, indent=2)
+        json.dump({"summary": summary, "verdicts": verdicts, "results": results}, f, indent=2)
     print(f"[eval] wrote {args.out}")
-    print(f"[eval] summary: {summary}")
-    if measurable:
-        print(f"[eval] CWE-removed — base {base_removed}/{measurable} "
-              f"({summary['base_rate']:.0%})  vs  fine-tuned {ft_removed}/{measurable} "
-              f"({summary['finetuned_rate']:.0%})")
+
+    s = summary["strict"]
+    if s["measurable"]:
+        print(f"[eval] STRICT CWE-removed (valid fixes only) — base "
+              f"{s['base_removed']}/{s['measurable']} ({s['base_rate']:.0%})  vs  "
+              f"fine-tuned {s['ft_removed']}/{s['measurable']} ({s['ft_rate']:.0%})")
+        print("[eval] per-CWE (measurable | base→ft removed):")
+        for cwe, t in s["per_cwe"].items():
+            flag = "  *small-n*" if t["measurable"] < 5 else ""
+            print(f"         {cwe:10s} n={t['measurable']:<3d} "
+                  f"{t['base_removed']}→{t['ft_removed']}{flag}")
+    else:
+        print("[eval] no strictly-measurable cases (Semgrep flagged 0 originals by their CWE)")
+    a = summary["any_finding"]
+    if a["measurable"]:
+        print(f"[eval] (null-CWE any-finding fallback, NOT in headline) — base "
+              f"{a['base_removed']}/{a['measurable']}  vs  ft {a['ft_removed']}/{a['measurable']}")
+    val = summary["validity"]
+    print(f"[eval] invalid outputs overall — base {val['base_invalid']}, fine-tuned {val['ft_invalid']} "
+          f"(of which gated out a would-be removal — base {val['base_gated_out']}, "
+          f"fine-tuned {val['ft_gated_out']})")
 
 
 if __name__ == "__main__":

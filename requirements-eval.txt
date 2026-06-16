@@ -1,4 +1,7 @@
-# Evaluation-only dependency: Semgrep for CWE-removal scoring.
-# Heavy and not needed for training — install only when running vulnfix.evaluate
-# / vulnfix.eval.semgrep_scan.
+# Evaluation-only dependencies. Heavy / not needed for training — install only
+# when running vulnfix.evaluate / vulnfix.eval.*.
 semgrep>=1.100
+# Pure-Python Java parser for the validity gate (vulnfix.eval.validity): a fix
+# counts as removing a CWE only if it is valid, parseable Java — so empty/prose/
+# truncated output can't be miscredited just because Semgrep finds no CWE in it.
+javalang>=0.13

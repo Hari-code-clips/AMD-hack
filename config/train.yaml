@@ -1,19 +1,25 @@
 # Full fine-tune — intended for the AMD Instinct (ROCm) box.
 # Same code path as the smoke test; bigger model, real dataset, more steps.
+# NOTE: the pipeline depends on the -Instruct ChatML template (prompts.py) and a
+# ```java fence (eval extract_code) — do NOT swap to a -Base checkpoint.
 model_id: Qwen/Qwen2.5-Coder-7B-Instruct     # Apache-2.0; the real fine-tune target
 data_path: data/train.jsonl                  # gold + mined (built by the data pipeline)
 output_dir: outputs/java-vulnfix-7b
-max_seq_length: 2048
+max_seq_length: 2048      # verified 0/1416 train rows exceed this; no need to raise
+seed: 42                  # seeds LoRA init + Trainer -> reproducible demo delta
 
 lora:
   r: 16
   alpha: 32
   dropout: 0.05
+  use_rslora: false       # set true when sweeping r=32 (keeps effective scale stable)
 
 train:
   epochs: 3
   lr: 2.0e-4
   batch_size: 4
   grad_accum: 4
-  max_steps: -1        # train on the full dataset
+  max_steps: -1           # train on the full dataset
   logging_steps: 10
+  weight_decay: 0.0
+  max_grad_norm: 1.0

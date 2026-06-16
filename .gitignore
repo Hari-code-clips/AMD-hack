@@ -25,3 +25,8 @@ hf_cache/
 .DS_Store
 .idea/
 .vscode/
+
+# Local agent tooling (scratch / logs / sessions — not project code)
+.hallmark/
+.hermes/
+.hermes-coder/

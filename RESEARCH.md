@@ -12,9 +12,9 @@ Compiled from a fact-checked deep-research pass (22 sources, 25 claims verified 
 
 | Layer | Choice | Why |
 |---|---|---|
-| **Base model (local dev)** | `Qwen/Qwen2.5-Coder-1.5B` | Fits Apple Silicon MPS; same family as the AMD fine-tune target so the pipeline is identical |
-| **Base model (AMD fine-tune target)** | `Qwen/Qwen2.5-Coder-7B` | Apache-2.0, SOTA-class code repair, the exact family AMD uses in its own ROCm tutorials |
-| **Training data** | **CVEfixes** (real before/after pairs) + **JavaVFC** (Java-native, no language filtering) | Real vulnerable→fixed Java pairs, permissive licenses |
+| **Base model (local dev)** | `Qwen/Qwen2.5-Coder-0.5B-Instruct` | Fits Apple Silicon MPS; same family as the AMD fine-tune target so the pipeline is identical. **Instruct** variant: the pipeline relies on its ChatML template (`prompts.py`) and a ```java fence (eval `extract_code`) — a `-Base` checkpoint would break tokenization/eval. (Configs use 0.5B for the smoke test; 1.5B-Instruct is the heavier local option.) |
+| **Base model (AMD fine-tune target)** | `Qwen/Qwen2.5-Coder-7B-Instruct` | Apache-2.0, SOTA-class code repair, the exact family AMD uses in its own ROCm tutorials |
+| **Training data** | **CVEfixes** (real before/after pairs; **the only source wired today**) + *JavaVFC / MoreFixes (planned supplements, not yet mined)* | Real vulnerable→fixed Java pairs, permissive licenses |
 | **Held-out eval set** | **Vul4J** (79 reproducible Java CVEs w/ PoV tests) | Lets us *functionally* verify a patch, not just eyeball it |
 | **Method** | **LoRA** (default) / **QLoRA** (VRAM-saver) via HuggingFace **PEFT + TRL + transformers** | Officially documented by AMD on ROCm 6.2 / MI300X |
 | **Eval metric** | **"Did the patch remove the CWE?"** via static analysis (CodeQL/Semgrep) + Vul4J PoV test pass/fail | A real number for the before/after comparison |

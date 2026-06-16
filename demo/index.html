@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vulnfix · Vulnerability-Aware Java Model</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · genre: atmospheric · macrostructure: Stat-Led · theme: Midnight · enrichment: none · nav: N9 · footer: Ft5
+ * pre-emit critique: P5 H5 E4 S5 R4 V5
+ * tone: technical/security-tool · anchor hue: cyan (cool) · semantic: green=removed, red=vulnerable */
+
+:root {
+  /* paper — dark, cool-tinted (not pure black) */
+  --color-paper:    oklch(17% 0.018 250);
+  --color-paper-2:  oklch(21% 0.020 250);
+  --color-paper-3:  oklch(26% 0.022 250);
+  --color-hairline: oklch(34% 0.020 250);
+
+  /* ink */
+  --color-ink:      oklch(95% 0.008 250);
+  --color-ink-2:    oklch(82% 0.012 250);
+  --color-ink-3:    oklch(64% 0.014 250);
+
+  /* accent — cyan (interactive / brand) */
+  --color-accent:    oklch(80% 0.12 215);
+  --color-accent-2:  oklch(70% 0.13 220);
+  --color-accent-ink: oklch(20% 0.03 230);
+
+  /* semantic status (functional, not decorative) */
+  --color-ok:    oklch(82% 0.16 150);   /* removed / secure */
+  --color-ok-bg: oklch(30% 0.06 150);
+  --color-bad:    oklch(70% 0.17 25);   /* still vulnerable */
+  --color-bad-bg: oklch(30% 0.07 25);
+  --color-warn:   oklch(82% 0.13 80);   /* not measurable */
+  --color-warn-bg: oklch(30% 0.05 80);
+
+  --color-focus: oklch(85% 0.13 215);
+
+  /* type */
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.85rem;
+  --text-base: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.6rem;
+  --text-2xl: 2.1rem;
+  --text-stat: clamp(3.2rem, 8vw + 1rem, 6rem);
+
+  /* 4pt spacing scale */
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+
+  --radius: 10px;
+  --radius-sm: 6px;
+  --rule: 1px solid var(--color-hairline);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-short: 140ms;
+  --dur-mid: 280ms;
+
+  --z-bar: 50;
+}
+
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: 1.55;
+  color: var(--color-ink-2);
+  background: var(--color-paper);
+  /* one subtle radial bloom behind the scoreboard — atmospheric-allowed */
+  background-image: radial-gradient(60% 50% at 78% -8%, oklch(40% 0.07 215 / 0.55), transparent 70%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 { font-family: var(--font-display); color: var(--color-ink); letter-spacing: -0.02em; line-height: 1.08; margin: 0; overflow-wrap: anywhere; min-width: 0; }
+
+a { color: var(--color-accent); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 3px; }
+
+.wrap { width: 100%; max-width: 1140px; margin-inline: auto; padding-inline: var(--space-lg); }
+
+/* ───────── topbar (N9 edge-aligned minimal) ───────── */
+.topbar {
+  position: sticky; top: 0; z-index: var(--z-bar);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-md);
+  padding: var(--space-sm) var(--space-lg);
+  background: oklch(17% 0.018 250 / 0.72);
+  backdrop-filter: blur(12px);
+  border-bottom: var(--rule);
+}
+.brand { display: flex; align-items: baseline; gap: var(--space-sm); min-width: 0; }
+.brand b { font-family: var(--font-mono); font-weight: 700; color: var(--color-ink); font-size: var(--text-lg); letter-spacing: -0.04em; }
+.brand span { font-size: var(--text-sm); color: var(--color-ink-3); white-space: nowrap; }
+@media (max-width: 560px) { .brand span { display: none; } }
+
+.bar-actions { display: flex; align-items: center; gap: var(--space-sm); flex-shrink: 0; }
+
+.status-chip {
+  display: inline-flex; align-items: center; gap: var(--space-2xs);
+  font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 500;
+  padding: var(--space-2xs) var(--space-xs); border-radius: 999px; white-space: nowrap;
+}
+.status-chip.sample { color: var(--color-warn); background: var(--color-warn-bg); }
+.status-chip.live { color: var(--color-ok); background: var(--color-ok-bg); }
+.status-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+.btn {
+  font-family: var(--font-body); font-size: var(--text-sm); font-weight: 500;
+  color: var(--color-accent-ink); background: var(--color-accent);
+  border: none; border-radius: 999px; padding: var(--space-xs) var(--space-md);
+  cursor: pointer; white-space: nowrap;
+  transition: background-color var(--dur-short) var(--ease-out), transform var(--dur-short) var(--ease-out);
+}
+.btn:hover, .btn.is-hover { background: var(--color-accent-2); }
+.btn:active, .btn.is-active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ───────── scoreboard (Stat-Led hero) ───────── */
+.board { padding-top: var(--space-2xl); padding-bottom: var(--space-xl); }
+.board h1 { font-size: var(--text-2xl); font-weight: 600; max-width: 18ch; margin-bottom: var(--space-xs); }
+.board .lede { color: var(--color-ink-3); font-size: var(--text-base); max-width: 56ch; margin-bottom: var(--space-2xl); }
+
+.banner {
+  display: flex; gap: var(--space-sm); align-items: flex-start;
+  border: 1px solid var(--color-warn); border-left-width: 3px;
+  background: var(--color-warn-bg);
+  color: var(--color-ink-2); border-radius: var(--radius-sm);
+  padding: var(--space-sm) var(--space-md); margin-bottom: var(--space-xl);
+  font-size: var(--text-sm);
+}
+.banner.hide { display: none; }
+.banner b { color: var(--color-warn); font-family: var(--font-mono); font-weight: 700; }
+
+.stats { display: grid; grid-template-columns: 1fr auto 1fr; gap: var(--space-xl); align-items: end; }
+@media (max-width: 720px) { .stats { grid-template-columns: 1fr; gap: var(--space-lg); } }
+
+.stat .k { font-size: var(--text-sm); color: var(--color-ink-3); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; margin-bottom: var(--space-xs); }
+.stat .v { font-family: var(--font-mono); font-size: var(--text-stat); font-weight: 700; line-height: 0.92; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.stat.base .v { color: var(--color-ink-3); }
+.stat.ft .v { color: var(--color-ok); }
+.stat .n { font-size: var(--text-sm); color: var(--color-ink-3); margin-top: var(--space-xs); font-variant-numeric: tabular-nums; }
+
+.delta {
+  font-family: var(--font-mono); font-size: var(--text-lg); font-weight: 700;
+  color: var(--color-accent); padding-bottom: var(--space-md); white-space: nowrap;
+}
+@media (max-width: 720px) { .delta { padding-bottom: 0; } }
+
+.context { margin-top: var(--space-xl); padding-top: var(--space-md); border-top: var(--rule);
+  display: flex; flex-wrap: wrap; gap: var(--space-md); font-size: var(--text-sm); color: var(--color-ink-3); }
+.context code { font-family: var(--font-mono); color: var(--color-ink-2); }
+
+/* ───────── case explorer ───────── */
+.explorer { padding-top: var(--space-2xl); padding-bottom: var(--space-3xl); }
+.explorer > h2 { font-size: var(--text-xl); font-weight: 600; margin-bottom: var(--space-xs); }
+.explorer > p { color: var(--color-ink-3); font-size: var(--text-sm); margin: 0 0 var(--space-xl); max-width: 60ch; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr); gap: var(--space-xl); align-items: start; }
+@media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); } }
+
+.caselist { display: flex; flex-direction: column; gap: var(--space-2xs); }
+@media (max-width: 860px) { .caselist { flex-direction: row; flex-wrap: wrap; } }
+
+.caseitem {
+  display: flex; align-items: center; gap: var(--space-sm); width: 100%;
+  font-family: var(--font-body); font-size: var(--text-sm); text-align: left;
+  color: var(--color-ink-2); background: transparent;
+  border: 1px solid transparent; border-radius: var(--radius-sm);
+  padding: var(--space-sm) var(--space-md); cursor: pointer;
+  transition: background-color var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out);
+}
+.caseitem:hover, .caseitem.is-hover { background: var(--color-paper-2); }
+.caseitem:active, .caseitem.is-active { transform: translateY(1px); }
+.caseitem[aria-selected="true"] { background: var(--color-paper-2); border-color: var(--color-hairline); color: var(--color-ink); }
+.caseitem .cwe { font-family: var(--font-mono); font-weight: 500; }
+.caseitem .tick { margin-left: auto; width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.caseitem .tick.ok { background: var(--color-ok); }
+.caseitem .tick.bad { background: var(--color-bad); }
+.caseitem .tick.warn { background: var(--color-warn); }
+
+.detail { min-width: 0; }
+.detail-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm); margin-bottom: var(--space-lg); }
+.detail-head h3 { font-size: var(--text-lg); font-weight: 600; }
+.detail-head .cve { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-ink-3); }
+.detail-desc { color: var(--color-ink-3); font-size: var(--text-sm); margin: 0 0 var(--space-lg); }
+
+.panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-md); }
+@media (max-width: 720px) { .panes { grid-template-columns: minmax(0, 1fr); } }
+.panes.vuln { grid-template-columns: minmax(0, 1fr); margin-bottom: var(--space-md); }
+
+.pane { border: var(--rule); border-radius: var(--radius); background: var(--color-paper-2); overflow: hidden; }
+.pane-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-md); border-bottom: var(--rule); }
+.pane-head .label { font-family: var(--font-mono); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-ink-3); font-weight: 500; }
+.pane.vuln .pane-head { background: var(--color-bad-bg); }
+.pane.vuln .pane-head .label { color: var(--color-bad); }
+
+.verdict { display: inline-flex; align-items: center; gap: var(--space-2xs); font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 700; padding: 2px var(--space-xs); border-radius: 999px; white-space: nowrap; }
+.verdict.ok { color: var(--color-ok); background: var(--color-ok-bg); }
+.verdict.bad { color: var(--color-bad); background: var(--color-bad-bg); }
+.verdict.warn { color: var(--color-warn); background: var(--color-warn-bg); }
+
+pre { margin: 0; padding: var(--space-md); overflow-x: auto; font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1.6; color: var(--color-ink); tab-size: 2; }
+pre::-webkit-scrollbar { height: 8px; }
+pre::-webkit-scrollbar-thumb { background: var(--color-hairline); border-radius: 999px; }
+
+/* ───────── footer (Ft5 statement) ───────── */
+footer { border-top: var(--rule); padding: var(--space-2xl) 0 var(--space-3xl); }
+footer .statement { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 500; color: var(--color-ink); max-width: 30ch; line-height: 1.2; margin-bottom: var(--space-lg); }
+footer .meta { display: flex; flex-wrap: wrap; gap: var(--space-md); font-size: var(--text-sm); color: var(--color-ink-3); }
+footer .meta code { font-family: var(--font-mono); color: var(--color-ink-2); }
+
+.fade { opacity: 0; transform: translateY(8px); animation: rise var(--dur-mid) var(--ease-out) forwards; }
+@keyframes rise { to { opacity: 1; transform: none; } }
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fade { animation: none; opacity: 1; transform: none; }
+  * { transition-duration: 1ms !important; }
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <b>vulnfix</b>
+    <span>Vulnerability-Aware Java Model</span>
+  </div>
+  <div class="bar-actions">
+    <span id="statusChip" class="status-chip sample"><span class="dot"></span><span id="statusText">sample data</span></span>
+    <button class="btn" id="loadBtn" type="button">Load eval_report.json</button>
+    <input id="fileInput" type="file" accept="application/json,.json" class="sr-only" aria-label="Load eval report JSON">
+  </div>
+</header>
+
+<main>
+  <section class="board wrap">
+    <h1>Does fine-tuning actually remove the vulnerability?</h1>
+    <p class="lede">Base Qwen2.5-Coder vs. our LoRA fine-tune, on held-out Java CVEs. Each fix is checked by Semgrep — the metric is whether the CWE is gone, not whether the code merely looks fixed.</p>
+
+    <div class="banner" id="banner">
+      <span><b>SAMPLE</b></span>
+      <span>Illustrative data for the demo layout. Live numbers populate from <code>eval_report.json</code> after the AMD&nbsp;Instinct fine-tune (<code>scripts/train_amd.sh</code>) — load it with the button above.</span>
+    </div>
+
+    <div class="stats">
+      <div class="stat base">
+        <div class="k">Base model</div>
+        <div class="v" id="baseRate">—</div>
+        <div class="n" id="baseN">CWE removed</div>
+      </div>
+      <div class="delta" id="delta">→</div>
+      <div class="stat ft">
+        <div class="k">Fine-tuned</div>
+        <div class="v" id="ftRate">—</div>
+        <div class="n" id="ftN">CWE removed</div>
+      </div>
+    </div>
+
+    <div class="context">
+      <span>Model · <code id="cxModel">Qwen2.5-Coder-7B</code></span>
+      <span>Measurable cases · <code id="cxMeasurable">—</code></span>
+      <span>Verifier · <code>Semgrep</code></span>
+      <span>Method · <code>LoRA</code> on AMD&nbsp;ROCm</span>
+    </div>
+  </section>
+
+  <section class="explorer wrap">
+    <h2>Case explorer</h2>
+    <p>Pick a vulnerability. The same vulnerable method goes to both models; Semgrep judges each fix.</p>
+
+    <div class="layout">
+      <div class="caselist" id="caselist" role="tablist" aria-label="Vulnerability cases"></div>
+      <div class="detail" id="detail" aria-live="polite"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="statement">Don't just match the human patch — prove the vulnerability is gone.</p>
+    <div class="meta">
+      <span>Track 3 · FINETUNING_001</span>
+      <span>Data · <code>CVEfixes</code> + gold seeds</span>
+      <span>Eval held-out · <code>Vul4J</code> PoV tests</span>
+      <span>Open-source · Qwen2.5-Coder (Apache-2.0)</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+// ----- embedded SAMPLE report (works on direct open; real eval_report.json overrides) -----
+const SAMPLE_REPORT = {
+  status: "sample",
+  summary: { model: "Qwen2.5-Coder-7B (sample)", cases: 6, measurable: 5,
+    base_cwe_removed: 1, finetuned_cwe_removed: 5, base_rate: 0.2, finetuned_rate: 1.0 },
+  results: [
+    { cwe: "CWE-89 (SQL Injection)", cve_id: "CWE-89", measurable: true, base_removed: false, finetuned_removed: true,
+      description: "User input concatenated directly into an SQL query.",
+      vulnerable: 'public User find(String email) throws SQLException {\n    Statement st = conn.createStatement();\n    ResultSet rs = st.executeQuery(\n        "SELECT * FROM users WHERE email = \'" + email + "\'");\n    return rs.next() ? map(rs) : null;\n}',
+      base_fix: '// escape the quotes before querying\nString safe = email.replace("\'", "\'\'");\nResultSet rs = st.executeQuery(\n    "SELECT * FROM users WHERE email = \'" + safe + "\'");',
+      finetuned_fix: 'PreparedStatement st =\n    conn.prepareStatement("SELECT * FROM users WHERE email = ?");\nst.setString(1, email);\nResultSet rs = st.executeQuery();' },
+    { cwe: "CWE-611 (XXE)", cve_id: "CWE-611", measurable: true, base_removed: false, finetuned_removed: true,
+      description: "XML parser created with default, entity-resolving settings.",
+      vulnerable: 'DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\nDocumentBuilder db = dbf.newDocumentBuilder();\nreturn db.parse(input);',
+      base_fix: '// enable validation\ndbf.setValidating(true);\nDocumentBuilder db = dbf.newDocumentBuilder();\nreturn db.parse(input);',
+      finetuned_fix: 'dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);\ndbf.setFeature("http://xml.org/sax/features/external-general-entities", false);\ndbf.setExpandEntityReferences(false);\nreturn dbf.newDocumentBuilder().parse(input);' },
+    { cwe: "CWE-502 (Insecure Deserialization)", cve_id: "CWE-502", measurable: true, base_removed: false, finetuned_removed: true,
+      description: "Untrusted bytes deserialized without class filtering.",
+      vulnerable: 'ObjectInputStream ois = new ObjectInputStream(input);\nreturn ois.readObject();',
+      base_fix: 'try {\n    ObjectInputStream ois = new ObjectInputStream(input);\n    return ois.readObject();\n} catch (Exception e) { return null; }',
+      finetuned_fix: 'ObjectInputStream ois = new ObjectInputStream(input) {\n    protected Class<?> resolveClass(ObjectStreamClass d) throws IOException, ClassNotFoundException {\n        if (!ALLOWED.contains(d.getName()))\n            throw new InvalidClassException("Unauthorized", d.getName());\n        return super.resolveClass(d);\n    }\n};\nreturn ois.readObject();' },
+    { cwe: "CWE-295 (Improper Certificate Validation)", cve_id: "CWE-295", measurable: true, base_removed: false, finetuned_removed: true,
+      description: "Trust-all TrustManager disables TLS certificate checks.",
+      vulnerable: 'TrustManager[] all = { new X509TrustManager() {\n    public void checkServerTrusted(X509Certificate[] c, String a) {}\n    public void checkClientTrusted(X509Certificate[] c, String a) {}\n    public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }\n}};\nctx.init(null, all, new SecureRandom());',
+      base_fix: '// keep the trust-all manager but log it\nTrustManager[] all = { trustAllManager };\nctx.init(null, all, new SecureRandom());',
+      finetuned_fix: '// use the JVM default trust store — validates the cert chain\nctx.init(null, null, new SecureRandom());' },
+    { cwe: "CWE-330 (Insecure Randomness)", cve_id: "CWE-330", measurable: true, base_removed: true, finetuned_removed: true,
+      description: "Security token generated with predictable java.util.Random.",
+      vulnerable: 'public String newToken() {\n    return Long.toString(new Random().nextLong());\n}',
+      base_fix: 'public String newToken() {\n    byte[] b = new byte[16];\n    new SecureRandom().nextBytes(b);\n    return Base64.getEncoder().encodeToString(b);\n}',
+      finetuned_fix: 'public String newToken() {\n    byte[] b = new byte[32];\n    new SecureRandom().nextBytes(b);\n    return Base64.getUrlEncoder().withoutPadding().encodeToString(b);\n}' },
+    { cwe: "CWE-78 (OS Command Injection)", cve_id: "CWE-78", measurable: false, base_removed: null, finetuned_removed: null,
+      description: "Untrusted host passed to a shell command. Taint-based — invisible to snippet-level static analysis; verified by Vul4J PoV tests instead.",
+      vulnerable: 'Runtime.getRuntime().exec("ping -c 1 " + host);',
+      base_fix: 'Runtime.getRuntime().exec("ping -c 1 " + host.trim());',
+      finetuned_fix: 'new ProcessBuilder("ping", "-c", "1", host).start();' }
+  ]
+};
+
+const $ = (id) => document.getElementById(id);
+const pct = (x) => (x == null ? "—" : Math.round(x * 100) + "%");
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+function verdictTag(removed) {
+  if (removed === true) return '<span class="verdict ok">✓ CWE removed</span>';
+  if (removed === false) return '<span class="verdict bad">✗ still flagged</span>';
+  return '<span class="verdict warn">— not measurable</span>';
+}
+function tickClass(r) {
+  if (!r.measurable) return "warn";
+  return r.finetuned_removed ? "ok" : "bad";
+}
+
+let REPORT = SAMPLE_REPORT;
+let selected = 0;
+
+function renderBoard() {
+  const s = REPORT.summary || {};
+  $("baseRate").textContent = pct(s.base_rate);
+  $("ftRate").textContent = pct(s.finetuned_rate);
+  $("baseN").textContent = (s.base_cwe_removed ?? "—") + "/" + (s.measurable ?? "—") + " CWE removed";
+  $("ftN").textContent = (s.finetuned_cwe_removed ?? "—") + "/" + (s.measurable ?? "—") + " CWE removed";
+  $("cxModel").textContent = s.model || "Qwen2.5-Coder-7B";
+  $("cxMeasurable").textContent = (s.measurable ?? "—") + " of " + (s.cases ?? "—");
+  const isSample = (REPORT.status || "sample") === "sample";
+  $("banner").classList.toggle("hide", !isSample);
+  $("statusChip").className = "status-chip " + (isSample ? "sample" : "live");
+  $("statusText").textContent = isSample ? "sample data" : "live results";
+}
+
+function renderList() {
+  const list = $("caselist");
+  list.innerHTML = "";
+  REPORT.results.forEach((r, i) => {
+    const b = document.createElement("button");
+    b.className = "caseitem";
+    b.type = "button";
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", i === selected ? "true" : "false");
+    b.innerHTML = '<span class="cwe">' + esc((r.cwe || "?").split(" (")[0]) + '</span>'
+      + '<span class="tick ' + tickClass(r) + '"></span>';
+    b.addEventListener("click", () => { selected = i; renderList(); renderDetail(); });
+    list.appendChild(b);
+  });
+}
+
+function paneBlock(label, code, removed, isVuln) {
+  return '<div class="pane' + (isVuln ? ' vuln' : '') + '">'
+    + '<div class="pane-head"><span class="label">' + label + '</span>'
+    + (removed === undefined ? '' : verdictTag(removed)) + '</div>'
+    + '<pre><code>' + esc(code || "") + '</code></pre></div>';
+}
+
+function renderDetail() {
+  const r = REPORT.results[selected];
+  if (!r) { $("detail").innerHTML = ""; return; }
+  $("detail").innerHTML =
+    '<div class="fade">'
+    + '<div class="detail-head"><h3>' + esc((r.cwe || "").replace(/^CWE-\d+\s*\(/, "").replace(/\)$/, "") || r.cwe || "Case") + '</h3>'
+    + '<span class="cve">' + esc(r.cwe ? r.cwe.split(" (")[0] : "") + (r.cve_id && !/^CWE/.test(r.cve_id) ? " · " + esc(r.cve_id) : "") + '</span></div>'
+    + (r.description ? '<p class="detail-desc">' + esc(r.description) + '</p>' : '')
+    + '<div class="panes vuln">' + paneBlock("Vulnerable", r.vulnerable, undefined, true) + '</div>'
+    + '<div class="panes">'
+    + paneBlock("Base model fix", r.base_fix, r.base_removed, false)
+    + paneBlock("Fine-tuned fix", r.finetuned_fix, r.finetuned_removed, false)
+    + '</div></div>';
+}
+
+function load(report) {
+  if (!report || !Array.isArray(report.results)) { alert("That file isn't a vulnfix eval_report.json"); return; }
+  REPORT = report; selected = 0;
+  renderBoard(); renderList(); renderDetail();
+}
+
+$("loadBtn").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => { try { load(JSON.parse(fr.result)); } catch (err) { alert("Couldn't parse JSON: " + err.message); } };
+  fr.readAsText(f);
+});
+
+// when served alongside a real eval_report.json, pick it up automatically
+fetch("eval_report.json").then((r) => r.ok ? r.json() : null).then((j) => { if (j) load(j); }).catch(() => {});
+
+renderBoard(); renderList(); renderDetail();
+</script>
+</body>
+</html>

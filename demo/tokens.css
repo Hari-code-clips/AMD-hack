@@ -1,0 +1,46 @@
+/* Hallmark · tokens — theme: Midnight (atmospheric) · genre: atmospheric
+ * Portable design tokens for the vulnfix demo. The page inlines these in :root;
+ * this file is the system-of-record for reuse. */
+:root {
+  /* paper — dark, cool-tinted */
+  --color-paper:    oklch(17% 0.018 250);
+  --color-paper-2:  oklch(21% 0.020 250);
+  --color-paper-3:  oklch(26% 0.022 250);
+  --color-hairline: oklch(34% 0.020 250);
+
+  /* ink */
+  --color-ink:   oklch(95% 0.008 250);
+  --color-ink-2: oklch(82% 0.012 250);
+  --color-ink-3: oklch(64% 0.014 250);
+
+  /* accent — cyan */
+  --color-accent:     oklch(80% 0.12 215);
+  --color-accent-2:   oklch(70% 0.13 220);
+  --color-accent-ink: oklch(20% 0.03 230);
+
+  /* semantic status */
+  --color-ok:     oklch(82% 0.16 150);
+  --color-ok-bg:  oklch(30% 0.06 150);
+  --color-bad:    oklch(70% 0.17 25);
+  --color-bad-bg: oklch(30% 0.07 25);
+  --color-warn:   oklch(82% 0.13 80);
+  --color-warn-bg: oklch(30% 0.05 80);
+  --color-focus:  oklch(85% 0.13 215);
+
+  /* type */
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-body:    "Inter", system-ui, sans-serif;
+  --font-mono:    "JetBrains Mono", ui-monospace, monospace;
+
+  --text-xs: 0.75rem; --text-sm: 0.85rem; --text-base: 1rem; --text-lg: 1.2rem;
+  --text-xl: 1.6rem; --text-2xl: 2.1rem; --text-stat: clamp(3.2rem, 8vw + 1rem, 6rem);
+
+  /* 4pt spacing */
+  --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px;
+  --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px;
+
+  --radius: 10px; --radius-sm: 6px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-short: 140ms; --dur-mid: 280ms;
+}

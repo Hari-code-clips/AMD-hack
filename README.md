@@ -40,15 +40,27 @@ bash scripts/smoke_test.sh
 
 ## On AMD (later)
 
+The AMD-hosted **JupyterLab** kernel has no shell/Claude Code, so the full run is
+packaged as **one self-contained notebook**:
+
+- **`vulnfix_amd_train.ipynb`** — upload it to the AMD JupyterLab kernel and *Run
+  All*. It installs the pinned HF stack (leaving the ROCm torch untouched), mines
+  the **full** CVEfixes Java split, builds the CVE-disjoint split, LoRA-fine-tunes
+  Qwen2.5-Coder-7B, and runs the Semgrep + validity-gated **base-vs-fine-tuned**
+  eval — all from one `CFG` cell. It inlines the *tested* `vulnfix/` modules; it's
+  regenerated (not hand-edited) by `python scripts/build_notebook.py`, which
+  compile-checks every cell.
+
 ```bash
+# Equivalent shell path on a ROCm box with a terminal (torch from the rocm/pytorch image):
 git pull
-# torch (ROCm) comes from the rocm/pytorch Docker image or the ROCm wheel index
 bash scripts/train_amd.sh
 ```
 
 ## Layout
 
 ```
+vulnfix_amd_train.ipynb  # self-contained AMD/ROCm training notebook (the AMD deliverable)
 vulnfix/
   device.py            # device-agnostic helper (mps / cpu / cuda==ROCm)
   prompts.py           # vulnerable -> fix chat format
@@ -64,6 +76,7 @@ config/
   train.yaml           # full AMD run
 scripts/
   setup_local.sh  smoke_test.sh  train_amd.sh
+  build_notebook.py    # regenerates vulnfix_amd_train.ipynb from the vulnfix/ modules
 ```
 
 ## Status
